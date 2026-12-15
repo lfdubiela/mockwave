@@ -172,14 +172,17 @@ func TestE2E_Dynamo_MatchedCaptureFullFlow(t *testing.T) {
 	admin2 := httptest.NewServer(srv2.AdminMux())
 	t.Cleanup(admin2.Close)
 
-	list2Resp, err := http.Get(admin2.URL + "/api/matched/" + ruleID)
-	require.NoError(t, err)
-	defer list2Resp.Body.Close()
-	require.Equal(t, 200, list2Resp.StatusCode)
-
-	var page2 matched.Page
-	require.NoError(t, json.NewDecoder(list2Resp.Body).Decode(&page2))
-	assert.GreaterOrEqual(t, len(page2.Items), 1,
+	// Hydration runs in the background, so poll instead of asserting once.
+	assert.Eventually(t, func() bool {
+		resp, err := http.Get(admin2.URL + "/api/matched/" + ruleID)
+		if err != nil {
+			return false
+		}
+		defer resp.Body.Close()
+		var page matched.Page
+		return resp.StatusCode == http.StatusOK &&
+			json.NewDecoder(resp.Body).Decode(&page) == nil && len(page.Items) >= 1
+	}, 2*time.Second, 20*time.Millisecond,
 		"second server must hydrate matched entries from DynamoDB on startup")
 }
 
