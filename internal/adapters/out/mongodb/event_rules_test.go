@@ -5,16 +5,16 @@ import (
 
 	"github.com/mockwave/mockwave/domain"
 	"github.com/mockwave/mockwave/internal/adapters/out/mongodb"
+	"github.com/mockwave/mockwave/internal/adapters/out/mongodb/mongotest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo/integration/mtest"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func TestMongo_GetEventRules_Empty(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("empty", func(mt *mtest.T) {
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.event_rules", mtest.FirstBatch))
+	t.Run("empty", func(t *testing.T) {
+		mt := mongotest.New(t)
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.event_rules", mongotest.FirstBatch))
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		rules, err := s.GetEventRules()
 		require.NoError(mt, err)
@@ -23,8 +23,8 @@ func TestMongo_GetEventRules_Empty(t *testing.T) {
 }
 
 func TestMongo_GetEventRules_ReturnsAll(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("two event rules", func(mt *mtest.T) {
+	t.Run("two event rules", func(t *testing.T) {
+		mt := mongotest.New(t)
 		r1 := domain.EventRule{
 			ID:   "er1",
 			Name: "test rule",
@@ -42,11 +42,11 @@ func TestMongo_GetEventRules_ReturnsAll(t *testing.T) {
 			},
 		}
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(1, "mockwave.event_rules", mtest.FirstBatch,
+			mongotest.CreateCursorResponse(1, "mockwave.event_rules", mongotest.FirstBatch,
 				bson.D{{Key: "_id", Value: "er1"}, {Key: "data", Value: r1}},
 				bson.D{{Key: "_id", Value: "er2"}, {Key: "data", Value: r2}},
 			),
-			mtest.CreateCursorResponse(0, "mockwave.event_rules", mtest.NextBatch),
+			mongotest.CreateCursorResponse(0, "mockwave.event_rules", mongotest.NextBatch),
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		rules, err := s.GetEventRules()
@@ -60,8 +60,8 @@ func TestMongo_GetEventRules_ReturnsAll(t *testing.T) {
 }
 
 func TestMongo_SaveEventRule(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("upsert", func(mt *mtest.T) {
+	t.Run("upsert", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}, {Key: "nModified", Value: 0}},
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}, {Key: "nModified", Value: 1}}, // bumpVersion
@@ -80,8 +80,8 @@ func TestMongo_SaveEventRule(t *testing.T) {
 }
 
 func TestMongo_DeleteEventRule(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("delete", func(mt *mtest.T) {
+	t.Run("delete", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}},
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}, {Key: "nModified", Value: 1}}, // bumpVersion

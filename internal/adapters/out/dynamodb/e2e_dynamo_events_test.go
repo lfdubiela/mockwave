@@ -103,10 +103,14 @@ func TestE2E_Dynamo_EventCaptureAndRules(t *testing.T) {
 	admin2 := httptest.NewServer(srv2.AdminMux())
 	t.Cleanup(admin2.Close)
 
-	resp, err := http.Get(admin2.URL + "/api/event-captures/orders")
-	require.NoError(t, err)
-	defer resp.Body.Close()
-	var page matched.Page
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&page))
-	assert.GreaterOrEqual(t, len(page.Items), 1, "second server must hydrate event captures from DynamoDB")
+	// Hydration runs in the background, so poll instead of asserting once.
+	assert.Eventually(t, func() bool {
+		resp, err := http.Get(admin2.URL + "/api/event-captures/orders")
+		if err != nil {
+			return false
+		}
+		defer resp.Body.Close()
+		var page matched.Page
+		return json.NewDecoder(resp.Body).Decode(&page) == nil && len(page.Items) >= 1
+	}, 2*time.Second, 20*time.Millisecond, "second server must hydrate event captures from DynamoDB")
 }

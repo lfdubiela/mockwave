@@ -7,10 +7,9 @@ import (
 
 	"github.com/mockwave/mockwave/internal/matched"
 	"github.com/mockwave/mockwave/store"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // compile-time MatchedStore check.
@@ -78,7 +77,7 @@ func (s *Store) SaveMatched(ctx context.Context, reqs []matched.Request, reqBodi
 		}
 		filter := bson.D{{Key: "_id", Value: r.ID}}
 		update := bson.D{{Key: "$set", Value: doc}}
-		if _, err := reqsColl.UpdateOne(ctx, filter, update, options.Update().SetUpsert(true)); err != nil {
+		if _, err := reqsColl.UpdateOne(ctx, filter, update, options.UpdateOne().SetUpsert(true)); err != nil {
 			return fmt.Errorf("mongodb: upsert matched request %q: %w", r.ID, err)
 		}
 	}
@@ -86,7 +85,7 @@ func (s *Store) SaveMatched(ctx context.Context, reqs []matched.Request, reqBodi
 		doc := matchedBodyDoc{ID: rb.ID, Body: rb.Body}
 		filter := bson.D{{Key: "_id", Value: rb.ID}}
 		update := bson.D{{Key: "$set", Value: doc}}
-		if _, err := bodiesColl.UpdateOne(ctx, filter, update, options.Update().SetUpsert(true)); err != nil {
+		if _, err := bodiesColl.UpdateOne(ctx, filter, update, options.UpdateOne().SetUpsert(true)); err != nil {
 			return fmt.Errorf("mongodb: upsert req body %q: %w", rb.ID, err)
 		}
 	}
@@ -94,7 +93,7 @@ func (s *Store) SaveMatched(ctx context.Context, reqs []matched.Request, reqBodi
 		doc := matchedBodyDoc{ID: sb.ID, Body: sb.Body}
 		filter := bson.D{{Key: "_id", Value: sb.ID}}
 		update := bson.D{{Key: "$set", Value: doc}}
-		if _, err := bodiesColl.UpdateOne(ctx, filter, update, options.Update().SetUpsert(true)); err != nil {
+		if _, err := bodiesColl.UpdateOne(ctx, filter, update, options.UpdateOne().SetUpsert(true)); err != nil {
 			return fmt.Errorf("mongodb: upsert resp body %q: %w", sb.ID, err)
 		}
 	}
@@ -151,13 +150,13 @@ func (s *Store) ListMatched(ctx context.Context, ruleID string, q store.MatchedQ
 }
 
 // decodeBinaryBody converts the bson-decoded body field to []byte. BSON
-// round-trips []byte as primitive.Binary, so a plain []byte assertion always
+// round-trips []byte as bson.Binary, so a plain []byte assertion always
 // fails after a real decode — we must handle both cases.
 func decodeBinaryBody(v interface{}) []byte {
 	switch val := v.(type) {
 	case []byte:
 		return val
-	case primitive.Binary:
+	case bson.Binary:
 		return val.Data
 	}
 	return nil

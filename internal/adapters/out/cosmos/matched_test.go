@@ -6,19 +6,19 @@ import (
 	"time"
 
 	"github.com/mockwave/mockwave/internal/adapters/out/cosmos"
+	"github.com/mockwave/mockwave/internal/adapters/out/mongodb/mongotest"
 	"github.com/mockwave/mockwave/internal/matched"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo/integration/mtest"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 // Cosmos delegates all MatchedStore calls to mongodb.Store.
 // These tests verify the delegation works through the mock client.
 
 func TestCosmos_SaveMatched(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("upsert", func(mt *mtest.T) {
+	t.Run("upsert", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}, {Key: "nModified", Value: 0}},
 		)
@@ -30,8 +30,8 @@ func TestCosmos_SaveMatched(t *testing.T) {
 }
 
 func TestCosmos_SweepExpired_Noop(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("noop", func(mt *mtest.T) {
+	t.Run("noop", func(t *testing.T) {
+		mt := mongotest.New(t)
 		s := cosmos.NewStoreFromClient(mt.Client, "mockwave")
 		n, err := s.SweepExpired(context.Background(), time.Now().Unix())
 		require.NoError(mt, err)
@@ -40,9 +40,9 @@ func TestCosmos_SweepExpired_Noop(t *testing.T) {
 }
 
 func TestCosmos_GetMatched_NotFound(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("not found", func(mt *mtest.T) {
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.matched_requests", mtest.FirstBatch))
+	t.Run("not found", func(t *testing.T) {
+		mt := mongotest.New(t)
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.matched_requests", mongotest.FirstBatch))
 		s := cosmos.NewStoreFromClient(mt.Client, "mockwave")
 		full, err := s.GetMatched(context.Background(), "rule-1", "missing")
 		require.NoError(mt, err)
