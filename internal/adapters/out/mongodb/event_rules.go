@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/mockwave/mockwave/domain"
 )
@@ -40,7 +40,7 @@ func (s *Store) SaveEventRule(r domain.EventRule) error {
 	ctx := context.Background()
 	filter := bson.D{{Key: "_id", Value: r.ID}}
 	update := bson.D{{Key: "$set", Value: bson.D{{Key: "data", Value: r}}}}
-	if _, err := s.eventRules.UpdateOne(ctx, filter, update, options.Update().SetUpsert(true)); err != nil {
+	if _, err := s.eventRules.UpdateOne(ctx, filter, update, options.UpdateOne().SetUpsert(true)); err != nil {
 		return fmt.Errorf("mongodb: upsert event rule %q: %w", r.ID, err)
 	}
 	return s.bumpVersion()

@@ -6,17 +6,16 @@ import (
 	"time"
 
 	"github.com/mockwave/mockwave/internal/adapters/out/mongodb"
+	"github.com/mockwave/mockwave/internal/adapters/out/mongodb/mongotest"
 	"github.com/mockwave/mockwave/internal/matched"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo/integration/mtest"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func TestMongo_SaveMatched_Upserts(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("upsert request", func(mt *mtest.T) {
+	t.Run("upsert request", func(t *testing.T) {
+		mt := mongotest.New(t)
 		// One UpdateOne response per request + one per body (none here).
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}, {Key: "nModified", Value: 0}},
@@ -35,8 +34,8 @@ func TestMongo_SaveMatched_Upserts(t *testing.T) {
 }
 
 func TestMongo_SaveMatched_WithBodies(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("upsert request + req body + resp body", func(mt *mtest.T) {
+	t.Run("upsert request + req body + resp body", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}, {Key: "nModified", Value: 0}}, // request
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}, {Key: "nModified", Value: 0}}, // req body
@@ -56,9 +55,9 @@ func TestMongo_SaveMatched_WithBodies(t *testing.T) {
 }
 
 func TestMongo_ListMatched_Empty(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("empty collection", func(mt *mtest.T) {
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.matched_requests", mtest.FirstBatch))
+	t.Run("empty collection", func(t *testing.T) {
+		mt := mongotest.New(t)
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.matched_requests", mongotest.FirstBatch))
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		page, err := s.ListMatched(context.Background(), "rule-1", matched.Query{})
 		require.NoError(mt, err)
@@ -68,16 +67,16 @@ func TestMongo_ListMatched_Empty(t *testing.T) {
 }
 
 func TestMongo_ListMatched_ReturnsItems(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("two items", func(mt *mtest.T) {
+	t.Run("two items", func(t *testing.T) {
+		mt := mongotest.New(t)
 		req1 := matched.Request{ID: "id2", RuleID: "rule-1", Method: "GET", Path: "/b"}
 		req2 := matched.Request{ID: "id1", RuleID: "rule-1", Method: "POST", Path: "/a"}
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(1, "mockwave.matched_requests", mtest.FirstBatch,
+			mongotest.CreateCursorResponse(1, "mockwave.matched_requests", mongotest.FirstBatch,
 				bson.D{{Key: "_id", Value: "id2"}, {Key: "rule_id", Value: "rule-1"}, {Key: "data", Value: req1}},
 				bson.D{{Key: "_id", Value: "id1"}, {Key: "rule_id", Value: "rule-1"}, {Key: "data", Value: req2}},
 			),
-			mtest.CreateCursorResponse(0, "mockwave.matched_requests", mtest.NextBatch),
+			mongotest.CreateCursorResponse(0, "mockwave.matched_requests", mongotest.NextBatch),
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		page, err := s.ListMatched(context.Background(), "rule-1", matched.Query{})
@@ -87,16 +86,16 @@ func TestMongo_ListMatched_ReturnsItems(t *testing.T) {
 }
 
 func TestMongo_ListMatched_ClientSideFilter(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("filter by method", func(mt *mtest.T) {
+	t.Run("filter by method", func(t *testing.T) {
+		mt := mongotest.New(t)
 		req1 := matched.Request{ID: "id2", RuleID: "rule-1", Method: "GET", Path: "/b"}
 		req2 := matched.Request{ID: "id1", RuleID: "rule-1", Method: "POST", Path: "/a"}
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(1, "mockwave.matched_requests", mtest.FirstBatch,
+			mongotest.CreateCursorResponse(1, "mockwave.matched_requests", mongotest.FirstBatch,
 				bson.D{{Key: "_id", Value: "id2"}, {Key: "rule_id", Value: "rule-1"}, {Key: "data", Value: req1}},
 				bson.D{{Key: "_id", Value: "id1"}, {Key: "rule_id", Value: "rule-1"}, {Key: "data", Value: req2}},
 			),
-			mtest.CreateCursorResponse(0, "mockwave.matched_requests", mtest.NextBatch),
+			mongotest.CreateCursorResponse(0, "mockwave.matched_requests", mongotest.NextBatch),
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		page, err := s.ListMatched(context.Background(), "rule-1", matched.Query{Method: "GET"})
@@ -107,10 +106,10 @@ func TestMongo_ListMatched_ClientSideFilter(t *testing.T) {
 }
 
 func TestMongo_GetMatched_Found(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("found", func(mt *mtest.T) {
+	t.Run("found", func(t *testing.T) {
+		mt := mongotest.New(t)
 		req := matched.Request{ID: "r1", RuleID: "rule-1", Method: "GET", Path: "/x"}
-		mt.AddMockResponses(mtest.CreateCursorResponse(1, "mockwave.matched_requests", mtest.FirstBatch,
+		mt.AddMockResponses(mongotest.CreateCursorResponse(1, "mockwave.matched_requests", mongotest.FirstBatch,
 			bson.D{{Key: "_id", Value: "r1"}, {Key: "rule_id", Value: "rule-1"}, {Key: "data", Value: req}},
 		))
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
@@ -122,9 +121,9 @@ func TestMongo_GetMatched_Found(t *testing.T) {
 }
 
 func TestMongo_GetMatched_NotFound(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("not found", func(mt *mtest.T) {
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.matched_requests", mtest.FirstBatch))
+	t.Run("not found", func(t *testing.T) {
+		mt := mongotest.New(t)
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.matched_requests", mongotest.FirstBatch))
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		full, err := s.GetMatched(context.Background(), "rule-1", "missing")
 		require.NoError(mt, err)
@@ -133,12 +132,12 @@ func TestMongo_GetMatched_NotFound(t *testing.T) {
 }
 
 func TestMongo_DeleteMatched_ByRule(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("delete by rule", func(mt *mtest.T) {
+	t.Run("delete by rule", func(t *testing.T) {
+		mt := mongotest.New(t)
 		// Find (empty cursor for body ID collection), then DeleteMany.
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(0, "mockwave.matched_requests", mtest.FirstBatch), // Find for body IDs
-			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 2}},                          // DeleteMany requests
+			mongotest.CreateCursorResponse(0, "mockwave.matched_requests", mongotest.FirstBatch), // Find for body IDs
+			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 2}},                                  // DeleteMany requests
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		err := s.DeleteMatched(context.Background(), "rule-1")
@@ -147,11 +146,11 @@ func TestMongo_DeleteMatched_ByRule(t *testing.T) {
 }
 
 func TestMongo_DeleteMatched_All(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("delete all", func(mt *mtest.T) {
+	t.Run("delete all", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(0, "mockwave.matched_requests", mtest.FirstBatch), // Find (empty)
-			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}},                          // DeleteMany requests
+			mongotest.CreateCursorResponse(0, "mockwave.matched_requests", mongotest.FirstBatch), // Find (empty)
+			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}},                                  // DeleteMany requests
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		err := s.DeleteMatched(context.Background(), "")
@@ -160,26 +159,26 @@ func TestMongo_DeleteMatched_All(t *testing.T) {
 }
 
 // TestMongo_GetMatched_BinaryBody verifies that a request body stored as
-// primitive.Binary (what bson produces for []byte) is decoded back to []byte.
+// bson.Binary (what bson produces for []byte) is decoded back to []byte.
 func TestMongo_GetMatched_BinaryBody(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("binary body decoded", func(mt *mtest.T) {
+	t.Run("binary body decoded", func(t *testing.T) {
+		mt := mongotest.New(t)
 		bodyBytes := []byte(`{"q":"test"}`)
 		req := matched.Request{ID: "r1", RuleID: "rule-1", Method: "GET", Path: "/x", RequestBodyID: "rb1"}
 
 		// First FindOne: the request doc. cursorID=0 means exhausted (no killCursors needed).
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.matched_requests", mtest.FirstBatch,
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.matched_requests", mongotest.FirstBatch,
 			bson.D{
 				{Key: "_id", Value: "r1"},
 				{Key: "rule_id", Value: "rule-1"},
 				{Key: "data", Value: req},
 			},
 		))
-		// Second FindOne: the body doc — body as primitive.Binary (what bson actually stores).
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.matched_request_bodies", mtest.FirstBatch,
+		// Second FindOne: the body doc — body as bson.Binary (what bson actually stores).
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.matched_request_bodies", mongotest.FirstBatch,
 			bson.D{
 				{Key: "_id", Value: "rb1"},
-				{Key: "body", Value: primitive.Binary{Subtype: 0x00, Data: bodyBytes}},
+				{Key: "body", Value: bson.Binary{Subtype: 0x00, Data: bodyBytes}},
 			},
 		))
 
@@ -194,10 +193,10 @@ func TestMongo_GetMatched_BinaryBody(t *testing.T) {
 // TestMongo_GetMatched_WrongRule verifies that GetMatched returns (nil, nil)
 // when the id exists but belongs to a different rule.
 func TestMongo_GetMatched_WrongRule(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("wrong rule returns nil", func(mt *mtest.T) {
+	t.Run("wrong rule returns nil", func(t *testing.T) {
+		mt := mongotest.New(t)
 		// MongoDB filter includes rule_id, so no document matches → ErrNoDocuments.
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.matched_requests", mtest.FirstBatch))
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.matched_requests", mongotest.FirstBatch))
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		full, err := s.GetMatched(context.Background(), "wrong-rule", "r1")
 		require.NoError(mt, err)
@@ -206,8 +205,8 @@ func TestMongo_GetMatched_WrongRule(t *testing.T) {
 }
 
 func TestMongo_SweepExpired_Noop(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("noop", func(mt *mtest.T) {
+	t.Run("noop", func(t *testing.T) {
+		mt := mongotest.New(t)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		n, err := s.SweepExpired(context.Background(), time.Now().Unix())
 		require.NoError(mt, err)

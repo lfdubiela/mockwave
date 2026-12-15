@@ -1,20 +1,21 @@
 package mongodb_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/mockwave/mockwave/domain"
 	"github.com/mockwave/mockwave/internal/adapters/out/mongodb"
+	"github.com/mockwave/mockwave/internal/adapters/out/mongodb/mongotest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo/integration/mtest"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func TestMongo_GetRules_Empty(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("empty", func(mt *mtest.T) {
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.rules", mtest.FirstBatch))
+	t.Run("empty", func(t *testing.T) {
+		mt := mongotest.New(t)
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.rules", mongotest.FirstBatch))
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		rules, err := s.GetRules()
 		require.NoError(mt, err)
@@ -23,18 +24,18 @@ func TestMongo_GetRules_Empty(t *testing.T) {
 }
 
 func TestMongo_GetRules_ReturnsAll(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("two rules", func(mt *mtest.T) {
+	t.Run("two rules", func(t *testing.T) {
+		mt := mongotest.New(t)
 		r1 := domain.Rule{
 			ID:      "r1",
 			Match:   domain.MatchCriteria{Protocol: "http", Method: "GET", Path: "/ping"},
 			Buckets: []domain.WeightedBucket{{Weight: 1, Action: domain.ActionSimulate, SimulationID: "s1"}},
 		}
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(1, "mockwave.rules", mtest.FirstBatch,
+			mongotest.CreateCursorResponse(1, "mockwave.rules", mongotest.FirstBatch,
 				bson.D{{Key: "_id", Value: "r1"}, {Key: "data", Value: r1}},
 			),
-			mtest.CreateCursorResponse(0, "mockwave.rules", mtest.NextBatch),
+			mongotest.CreateCursorResponse(0, "mockwave.rules", mongotest.NextBatch),
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		rules, err := s.GetRules()
@@ -46,14 +47,14 @@ func TestMongo_GetRules_ReturnsAll(t *testing.T) {
 }
 
 func TestMongo_GetSimulation_Found(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("found", func(mt *mtest.T) {
+	t.Run("found", func(t *testing.T) {
+		mt := mongotest.New(t)
 		sim := domain.Simulation{ID: "s1", Protocol: "http", Response: domain.HTTPResponse{Status: 200}}
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(1, "mockwave.simulations", mtest.FirstBatch,
+			mongotest.CreateCursorResponse(1, "mockwave.simulations", mongotest.FirstBatch,
 				bson.D{{Key: "_id", Value: "s1"}, {Key: "data", Value: sim}},
 			),
-			mtest.CreateCursorResponse(0, "mockwave.simulations", mtest.NextBatch),
+			mongotest.CreateCursorResponse(0, "mockwave.simulations", mongotest.NextBatch),
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		got, err := s.GetSimulation("s1")
@@ -64,10 +65,33 @@ func TestMongo_GetSimulation_Found(t *testing.T) {
 	})
 }
 
+// An object body must serialize back to the JSON it was saved as. Driver v1
+// decoded it to a type that marshaled as [{"Key":...,"Value":...}], so mocks
+// stored in MongoDB or Cosmos served the wrong payload.
+func TestMongo_GetSimulation_ObjectBodyKeepsJSONShape(t *testing.T) {
+	t.Run("object body", func(t *testing.T) {
+		mt := mongotest.New(t)
+		const want = `{"user":{"id":7,"tags":["a",{"k":true}]},"next":null}`
+		var body interface{}
+		require.NoError(mt, json.Unmarshal([]byte(want), &body))
+		sim := domain.Simulation{ID: "s1", Protocol: "http", Response: domain.HTTPResponse{Status: 200, Body: body}}
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.simulations", mongotest.FirstBatch,
+			bson.D{{Key: "_id", Value: "s1"}, {Key: "data", Value: sim}},
+		))
+		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
+		got, err := s.GetSimulation("s1")
+		require.NoError(mt, err)
+		require.NotNil(mt, got)
+		raw, err := json.Marshal(got.Response.Body)
+		require.NoError(mt, err)
+		assert.JSONEq(mt, want, string(raw))
+	})
+}
+
 func TestMongo_GetSimulation_NotFound(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("not found", func(mt *mtest.T) {
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.simulations", mtest.FirstBatch))
+	t.Run("not found", func(t *testing.T) {
+		mt := mongotest.New(t)
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.simulations", mongotest.FirstBatch))
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		got, err := s.GetSimulation("missing")
 		require.NoError(mt, err)
@@ -76,8 +100,8 @@ func TestMongo_GetSimulation_NotFound(t *testing.T) {
 }
 
 func TestMongo_SaveRule(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("upsert", func(mt *mtest.T) {
+	t.Run("upsert", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}, {Key: "nModified", Value: 0}},
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}, {Key: "nModified", Value: 1}}, // bumpVersion
@@ -93,8 +117,8 @@ func TestMongo_SaveRule(t *testing.T) {
 }
 
 func TestMongo_SaveSimulation(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("upsert", func(mt *mtest.T) {
+	t.Run("upsert", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}, {Key: "nModified", Value: 0}},
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}, {Key: "nModified", Value: 1}}, // bumpVersion
@@ -105,8 +129,8 @@ func TestMongo_SaveSimulation(t *testing.T) {
 }
 
 func TestMongo_DeleteRule(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("delete", func(mt *mtest.T) {
+	t.Run("delete", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}},
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}, {Key: "nModified", Value: 1}}, // bumpVersion
@@ -117,14 +141,14 @@ func TestMongo_DeleteRule(t *testing.T) {
 }
 
 func TestMongo_ListSimulations(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("all sims", func(mt *mtest.T) {
+	t.Run("all sims", func(t *testing.T) {
+		mt := mongotest.New(t)
 		sim := domain.Simulation{ID: "s1", Protocol: "http", Response: domain.HTTPResponse{Status: 200}}
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(1, "mockwave.simulations", mtest.FirstBatch,
+			mongotest.CreateCursorResponse(1, "mockwave.simulations", mongotest.FirstBatch,
 				bson.D{{Key: "_id", Value: "s1"}, {Key: "data", Value: sim}},
 			),
-			mtest.CreateCursorResponse(0, "mockwave.simulations", mtest.NextBatch),
+			mongotest.CreateCursorResponse(0, "mockwave.simulations", mongotest.NextBatch),
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		sims, err := s.ListSimulations()
@@ -135,8 +159,8 @@ func TestMongo_ListSimulations(t *testing.T) {
 }
 
 func TestMongo_DeleteSimulation(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("delete", func(mt *mtest.T) {
+	t.Run("delete", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}},
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}, {Key: "nModified", Value: 1}}, // bumpVersion
@@ -147,8 +171,8 @@ func TestMongo_DeleteSimulation(t *testing.T) {
 }
 
 func TestStore_SaveFaultProfile(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("upsert + version bump", func(mt *mtest.T) {
+	t.Run("upsert + version bump", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}, {Key: "nModified", Value: 0}}, // UpdateOne (fault_profiles upsert)
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}, {Key: "nModified", Value: 1}}, // bumpVersion
@@ -161,9 +185,9 @@ func TestStore_SaveFaultProfile(t *testing.T) {
 }
 
 func TestStore_GetFaultProfile_NotFound(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("miss returns nil,nil", func(mt *mtest.T) {
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.fault_profiles", mtest.FirstBatch))
+	t.Run("miss returns nil,nil", func(t *testing.T) {
+		mt := mongotest.New(t)
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.fault_profiles", mongotest.FirstBatch))
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		got, err := s.GetFaultProfile("nope")
 		require.NoError(mt, err)
@@ -172,15 +196,15 @@ func TestStore_GetFaultProfile_NotFound(t *testing.T) {
 }
 
 func TestStore_GetFaultProfile_Hit(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("hit decodes data", func(mt *mtest.T) {
+	t.Run("hit decodes data", func(t *testing.T) {
+		mt := mongotest.New(t)
 		p := domain.FaultProfile{ID: "fp1", Name: "p", Enabled: true,
 			Faults: []domain.Fault{{Type: domain.FaultError, Probability: 1, Params: domain.FaultParams{StatusCode: 503}}}}
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(1, "mockwave.fault_profiles", mtest.FirstBatch,
+			mongotest.CreateCursorResponse(1, "mockwave.fault_profiles", mongotest.FirstBatch,
 				bson.D{{Key: "_id", Value: "fp1"}, {Key: "data", Value: p}},
 			),
-			mtest.CreateCursorResponse(0, "mockwave.fault_profiles", mtest.NextBatch),
+			mongotest.CreateCursorResponse(0, "mockwave.fault_profiles", mongotest.NextBatch),
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		got, err := s.GetFaultProfile("fp1")
@@ -191,14 +215,14 @@ func TestStore_GetFaultProfile_Hit(t *testing.T) {
 }
 
 func TestStore_ListFaultProfiles(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("list", func(mt *mtest.T) {
+	t.Run("list", func(t *testing.T) {
+		mt := mongotest.New(t)
 		p := domain.FaultProfile{ID: "fp1", Name: "p", Enabled: true}
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(1, "mockwave.fault_profiles", mtest.FirstBatch,
+			mongotest.CreateCursorResponse(1, "mockwave.fault_profiles", mongotest.FirstBatch,
 				bson.D{{Key: "_id", Value: "fp1"}, {Key: "data", Value: p}},
 			),
-			mtest.CreateCursorResponse(0, "mockwave.fault_profiles", mtest.NextBatch),
+			mongotest.CreateCursorResponse(0, "mockwave.fault_profiles", mongotest.NextBatch),
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		list, err := s.ListFaultProfiles()
@@ -209,8 +233,8 @@ func TestStore_ListFaultProfiles(t *testing.T) {
 }
 
 func TestStore_DeleteFaultProfile(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("delete + version bump", func(mt *mtest.T) {
+	t.Run("delete + version bump", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}},                               // DeleteOne
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}, {Key: "nModified", Value: 1}}, // bumpVersion
@@ -221,8 +245,8 @@ func TestStore_DeleteFaultProfile(t *testing.T) {
 }
 
 func TestStore_SaveScenario(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("upsert + version bump", func(mt *mtest.T) {
+	t.Run("upsert + version bump", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 0}, {Key: "nModified", Value: 0}}, // UpdateOne (scenarios upsert)
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}, {Key: "nModified", Value: 1}}, // bumpVersion
@@ -235,9 +259,9 @@ func TestStore_SaveScenario(t *testing.T) {
 }
 
 func TestStore_GetScenario_NotFound(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("miss returns nil,nil", func(mt *mtest.T) {
-		mt.AddMockResponses(mtest.CreateCursorResponse(0, "mockwave.scenarios", mtest.FirstBatch))
+	t.Run("miss returns nil,nil", func(t *testing.T) {
+		mt := mongotest.New(t)
+		mt.AddMockResponses(mongotest.CreateCursorResponse(0, "mockwave.scenarios", mongotest.FirstBatch))
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		got, err := s.GetScenario("nope")
 		require.NoError(mt, err)
@@ -246,15 +270,15 @@ func TestStore_GetScenario_NotFound(t *testing.T) {
 }
 
 func TestStore_GetScenario_Hit(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("hit decodes data", func(mt *mtest.T) {
+	t.Run("hit decodes data", func(t *testing.T) {
+		mt := mongotest.New(t)
 		sc := domain.Scenario{ID: "sc1", Name: "n", RuleIDs: []string{"r1"},
 			Phases: []domain.ScenarioPhase{{DurationSec: 10, FaultProfileID: "p"}}}
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(1, "mockwave.scenarios", mtest.FirstBatch,
+			mongotest.CreateCursorResponse(1, "mockwave.scenarios", mongotest.FirstBatch,
 				bson.D{{Key: "_id", Value: "sc1"}, {Key: "data", Value: sc}},
 			),
-			mtest.CreateCursorResponse(0, "mockwave.scenarios", mtest.NextBatch),
+			mongotest.CreateCursorResponse(0, "mockwave.scenarios", mongotest.NextBatch),
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		got, err := s.GetScenario("sc1")
@@ -265,15 +289,15 @@ func TestStore_GetScenario_Hit(t *testing.T) {
 }
 
 func TestStore_ListScenarios(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("list", func(mt *mtest.T) {
+	t.Run("list", func(t *testing.T) {
+		mt := mongotest.New(t)
 		sc := domain.Scenario{ID: "sc1", Name: "n", RuleIDs: []string{"r1"},
 			Phases: []domain.ScenarioPhase{{DurationSec: 10, FaultProfileID: "p"}}}
 		mt.AddMockResponses(
-			mtest.CreateCursorResponse(1, "mockwave.scenarios", mtest.FirstBatch,
+			mongotest.CreateCursorResponse(1, "mockwave.scenarios", mongotest.FirstBatch,
 				bson.D{{Key: "_id", Value: "sc1"}, {Key: "data", Value: sc}},
 			),
-			mtest.CreateCursorResponse(0, "mockwave.scenarios", mtest.NextBatch),
+			mongotest.CreateCursorResponse(0, "mockwave.scenarios", mongotest.NextBatch),
 		)
 		s := mongodb.NewStoreFromClient(mt.Client, "mockwave")
 		list, err := s.ListScenarios()
@@ -284,8 +308,8 @@ func TestStore_ListScenarios(t *testing.T) {
 }
 
 func TestStore_DeleteScenario(t *testing.T) {
-	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
-	mt.Run("delete + version bump", func(mt *mtest.T) {
+	t.Run("delete + version bump", func(t *testing.T) {
+		mt := mongotest.New(t)
 		mt.AddMockResponses(
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}},                               // DeleteOne
 			bson.D{{Key: "ok", Value: 1}, {Key: "n", Value: 1}, {Key: "nModified", Value: 1}}, // bumpVersion

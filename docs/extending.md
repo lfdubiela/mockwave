@@ -235,6 +235,8 @@ Or omit `Store` entirely and configure via environment variables. When `Config.S
 | `MOCKWAVE_COSMOS_URI` | — | `cosmos` — required |
 | `MOCKWAVE_COSMOS_DB` | `mockwave` | `cosmos` |
 
+The `mongo` and `cosmos` backends need a server that speaks the MongoDB 4.4 wire protocol or later. For Cosmos DB, check the account's MongoDB server version.
+
 ```go
 // No Store in Config — server reads MOCKWAVE_STORE from environment.
 // myLogger, myTracer, myRecorder are your own observability implementations

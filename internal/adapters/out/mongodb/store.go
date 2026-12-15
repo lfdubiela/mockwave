@@ -7,9 +7,9 @@ import (
 
 	"github.com/mockwave/mockwave/domain"
 	"github.com/mockwave/mockwave/store"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // compile-time interface checks
@@ -73,7 +73,7 @@ type Store struct {
 func NewStore(uri, dbName string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	defer cancel()
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	client, err := mongo.Connect(options.Client().ApplyURI(uri))
 	if err != nil {
 		return nil, fmt.Errorf("mongodb: connect: %w", err)
 	}
@@ -84,7 +84,7 @@ func NewStore(uri, dbName string) (*Store, error) {
 }
 
 // NewStoreFromClient creates a Store using an existing mongo.Client.
-// Use in tests to inject the mtest mock client.
+// Use in tests to inject the mongotest mock client.
 func NewStoreFromClient(client *mongo.Client, dbName string) *Store {
 	db := client.Database(dbName)
 	return &Store{
@@ -156,7 +156,7 @@ func (s *Store) SaveRule(r domain.Rule) error {
 	ctx := context.Background()
 	filter := bson.D{{Key: "_id", Value: r.ID}}
 	update := bson.D{{Key: "$set", Value: bson.D{{Key: "data", Value: r}}}}
-	_, err := s.rules.UpdateOne(ctx, filter, update, options.Update().SetUpsert(true))
+	_, err := s.rules.UpdateOne(ctx, filter, update, options.UpdateOne().SetUpsert(true))
 	if err != nil {
 		return fmt.Errorf("mongodb: upsert rule %q: %w", r.ID, err)
 	}
@@ -167,7 +167,7 @@ func (s *Store) SaveSimulation(sim domain.Simulation) error {
 	ctx := context.Background()
 	filter := bson.D{{Key: "_id", Value: sim.ID}}
 	update := bson.D{{Key: "$set", Value: bson.D{{Key: "data", Value: sim}}}}
-	_, err := s.sims.UpdateOne(ctx, filter, update, options.Update().SetUpsert(true))
+	_, err := s.sims.UpdateOne(ctx, filter, update, options.UpdateOne().SetUpsert(true))
 	if err != nil {
 		return fmt.Errorf("mongodb: upsert simulation %q: %w", sim.ID, err)
 	}
@@ -230,7 +230,7 @@ func (s *Store) SaveFaultProfile(p domain.FaultProfile) error {
 	ctx := context.Background()
 	filter := bson.D{{Key: "_id", Value: p.ID}}
 	update := bson.D{{Key: "$set", Value: bson.D{{Key: "data", Value: p}}}}
-	if _, err := s.faults.UpdateOne(ctx, filter, update, options.Update().SetUpsert(true)); err != nil {
+	if _, err := s.faults.UpdateOne(ctx, filter, update, options.UpdateOne().SetUpsert(true)); err != nil {
 		return fmt.Errorf("mongodb: upsert fault profile %q: %w", p.ID, err)
 	}
 	return s.bumpVersion()
@@ -284,7 +284,7 @@ func (s *Store) SaveScenario(sc domain.Scenario) error {
 	ctx := context.Background()
 	filter := bson.D{{Key: "_id", Value: sc.ID}}
 	update := bson.D{{Key: "$set", Value: bson.D{{Key: "data", Value: sc}}}}
-	if _, err := s.scenarios.UpdateOne(ctx, filter, update, options.Update().SetUpsert(true)); err != nil {
+	if _, err := s.scenarios.UpdateOne(ctx, filter, update, options.UpdateOne().SetUpsert(true)); err != nil {
 		return fmt.Errorf("mongodb: upsert scenario %q: %w", sc.ID, err)
 	}
 	return s.bumpVersion()
@@ -304,7 +304,7 @@ func (s *Store) bumpVersion() error {
 	_, err := s.rules.UpdateOne(ctx,
 		bson.D{{Key: "_id", Value: versionDocID}},
 		bson.D{{Key: "$inc", Value: bson.D{{Key: "version", Value: 1}}}},
-		options.Update().SetUpsert(true),
+		options.UpdateOne().SetUpsert(true),
 	)
 	if err != nil {
 		return fmt.Errorf("mongodb: bump config version: %w", err)

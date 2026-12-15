@@ -8,7 +8,7 @@ import (
 	"net/url"
 
 	"github.com/mockwave/mockwave/internal/adapters/out/mongodb"
-	gomongo "go.mongodb.org/mongo-driver/mongo"
+	gomongo "go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 // NewStore returns a DataStore backed by Azure Cosmos DB (MongoDB API).
@@ -19,7 +19,7 @@ func NewStore(uri, dbName string) (*mongodb.Store, error) {
 }
 
 // NewStoreFromClient creates a Cosmos store from an existing mongo.Client.
-// Use in tests to inject the mtest mock client.
+// Use in tests to inject the mongotest mock client.
 func NewStoreFromClient(client *gomongo.Client, dbName string) *mongodb.Store {
 	return mongodb.NewStoreFromClient(client, dbName)
 }

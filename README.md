@@ -203,7 +203,7 @@ mockwave start --store dynamodb --dynamo-region eu-west-1
 # Local DynamoDB (e.g. DynamoDB Local)
 mockwave start --store dynamodb --dynamo-endpoint http://localhost:8000
 
-# MongoDB backend
+# MongoDB backend (server 4.4 or later; also applies to --store cosmos)
 mockwave start --store mongo --mongo-uri mongodb://user:pass@host:27017/mydb
 
 # Validate a config file
